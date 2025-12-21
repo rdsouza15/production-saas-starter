@@ -29,8 +29,8 @@ export class ApiClient {
     const baseUrl =
       config?.baseUrl ||
       (typeof window === "undefined"
-        ? process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080/api"
-        : "http://localhost:8080/api");
+        ? process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8081/api"
+        : "http://localhost:8081/api");
 
     this.config = {
       baseUrl,

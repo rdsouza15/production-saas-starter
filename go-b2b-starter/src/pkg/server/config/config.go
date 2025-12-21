@@ -93,7 +93,7 @@ func LoadConfig() (*Config, error) {
 
 	// Set default values
 	viper.SetDefault("ENV", "DEV")
-	viper.SetDefault("SERVER_ADDRESS", ":8080")
+	viper.SetDefault("SERVER_ADDRESS", ":8081")
 	viper.SetDefault("RATE_LIMIT_PER_SECOND", 100)
 	viper.SetDefault("MAX_REQUEST_SIZE", 1024*1024*10) // 10MB
 	viper.SetDefault("LOG_LEVEL", "info")

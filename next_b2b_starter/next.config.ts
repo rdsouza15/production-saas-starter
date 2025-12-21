@@ -14,7 +14,7 @@ const ContentSecurityPolicy = [
   "img-src 'self' data: https://www.youtube.com https://youtube.com https://img.youtube.com https://i.ytimg.com https://fonts.gstatic.com;",
   "font-src 'self' https://fonts.gstatic.com;",
   isDevelopment
-    ? "connect-src 'self' http://localhost:8080 https://test.stytch.com https://api.stytch.com https://www.youtube.com https://youtube.com https://www.youtube-nocookie.com;"
+    ? "connect-src 'self' http://localhost:8081 https://test.stytch.com https://api.stytch.com https://www.youtube.com https://youtube.com https://www.youtube-nocookie.com;"
     : "connect-src 'self' https://api.stytch.com https://www.youtube.com https://youtube.com https://www.youtube-nocookie.com;",
   "frame-src https://www.youtube.com https://youtube.com https://www.youtube-nocookie.com https://youtube-nocookie.com;",
   "media-src 'self' https://www.youtube.com https://youtube.com https://www.youtube-nocookie.com;",

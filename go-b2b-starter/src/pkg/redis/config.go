@@ -22,7 +22,7 @@ func LoadConfig() (Config, error) {
 
 	// Set default values
 	viper.SetDefault("REDIS_HOST", "localhost")
-	viper.SetDefault("REDIS_PORT", "6379")
+	viper.SetDefault("REDIS_PORT", "6380")
 	viper.SetDefault("REDIS_PASSWORD", "")
 	viper.SetDefault("REDIS_DB", 0)
 
