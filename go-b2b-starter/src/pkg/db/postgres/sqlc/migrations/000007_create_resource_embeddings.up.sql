@@ -6,7 +6,7 @@ CREATE EXTENSION IF NOT EXISTS vector;
 CREATE TABLE resource_embeddings (
     id SERIAL PRIMARY KEY,
     resource_id INTEGER NOT NULL REFERENCES public.example_resources(id) ON DELETE CASCADE,
-    embedding vector(1536) NOT NULL, -- OpenAI text-embedding-3-small dimension is 1536
+    embedding halfvec(3072) NULL, -- OpenAI text-embedding-3-small dimension is 1536
     organization_id INTEGER NOT NULL REFERENCES organizations.organizations(id) ON DELETE CASCADE,
     content_hash VARCHAR(64), -- SHA-256 hash for exact duplicate detection
     content_preview TEXT, -- First 500 chars of content for debugging
@@ -18,10 +18,15 @@ CREATE TABLE resource_embeddings (
 -- Create ivfflat index for fast vector similarity search using cosine distance
 -- ivfflat divides vectors into lists for approximate nearest neighbor search
 -- lists=100 is a good starting point (adjust based on dataset size)
-CREATE INDEX idx_resource_embeddings_vector
-ON resource_embeddings
-USING ivfflat (embedding vector_cosine_ops)
-WITH (lists = 100);
+-- CREATE INDEX idx_resource_embeddings_vector
+-- ON resource_embeddings
+-- USING ivfflat (embedding vector_cosine_ops)
+-- WITH (lists = 100);
+
+-- Use HNSW instead of IVFFlat (supports >2000 dimensions)
+CREATE INDEX idx_resource_embeddings_vector ON resource_embeddings
+USING hnsw (embedding halfvec_cosine_ops) WITH (m = 16, ef_construction = 64);
+
 
 -- Regular indexes for lookups
 CREATE INDEX idx_resource_embeddings_organization ON resource_embeddings(organization_id);

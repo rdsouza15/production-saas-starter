@@ -15,8 +15,10 @@ const (
 	DefaultContextHistory = 10
 	// SystemPrompt is the default system prompt for RAG
 	SystemPrompt = `You are a helpful assistant that answers questions based on the provided context.
-If the context doesn't contain relevant information, say so clearly.
-Always cite which documents you used to answer the question.`
+					If the context doesn't contain relevant information, say so clearly.
+					Always cite which documents you used to answer the question.`
+	// SystemPrompt = `You are a helpful assistant that answers questions based on the provided context. 
+	// If context does not contain relevant information, search outside of context and provide the best possible answer`
 )
 
 type ragService struct {

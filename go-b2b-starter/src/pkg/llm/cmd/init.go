@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"os"
+
 	"go.uber.org/dig"
 
 	"github.com/moasq/go-b2b-starter/pkg/llm/domain"
@@ -9,10 +11,24 @@ import (
 )
 
 func Init(container *dig.Container) error {
-	// Register LLMClient (which includes LLMService)
+	// Register LLMClient based on LLM_PROVIDER environment variable
+	// Defaults to openai if not specified for backward compatibility
 	if err := container.Provide(func(logger loggerDomain.Logger) (domain.LLMClient, error) {
-		config := infra.NewLLMConfig()
-		return infra.NewOpenAIClient(config, logger)
+		provider := os.Getenv("LLM_PROVIDER")
+		if provider == "" {
+			provider = "openai"
+		}
+
+		switch provider {
+		case "gemini":
+			config := infra.NewGeminiConfig()
+			return infra.NewGeminiClient(config, logger)
+		case "openai":
+			fallthrough
+		default:
+			config := infra.NewLLMConfig()
+			return infra.NewOpenAIClient(config, logger)
+		}
 	}); err != nil {
 		return err
 	}

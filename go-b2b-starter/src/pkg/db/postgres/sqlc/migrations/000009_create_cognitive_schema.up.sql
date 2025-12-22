@@ -9,7 +9,7 @@ CREATE TABLE cognitive.document_embeddings (
     id SERIAL PRIMARY KEY,
     document_id INTEGER NOT NULL REFERENCES documents.documents(id) ON DELETE CASCADE,
     organization_id INTEGER NOT NULL REFERENCES organizations.organizations(id) ON DELETE CASCADE,
-    embedding vector(1536) NOT NULL, -- OpenAI text-embedding-3-small dimension
+    embedding halfvec(3072) NULL, -- OpenAI text-embedding-3-small dimension
     content_hash VARCHAR(64),
     content_preview TEXT,
     chunk_index INTEGER DEFAULT 0,
@@ -18,9 +18,13 @@ CREATE TABLE cognitive.document_embeddings (
     UNIQUE(document_id, chunk_index)
 );
 
--- IVFFlat index for fast vector similarity search using cosine distance
+-- Use HNSW instead of IVFFlat (supports >2000 dimensions)
 CREATE INDEX idx_doc_embeddings_vector ON cognitive.document_embeddings
-USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+USING hnsw (embedding halfvec_cosine_ops) WITH (m = 16, ef_construction = 64);
+
+-- IVFFlat index for fast vector similarity search using cosine distance
+-- CREATE INDEX idx_doc_embeddings_vector ON cognitive.document_embeddings
+-- USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
 
 CREATE INDEX idx_doc_embeddings_organization ON cognitive.document_embeddings(organization_id);
 CREATE INDEX idx_doc_embeddings_document ON cognitive.document_embeddings(document_id);
