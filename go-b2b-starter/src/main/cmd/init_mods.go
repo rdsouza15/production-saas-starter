@@ -6,11 +6,11 @@ import (
 	"go.uber.org/dig"
 
 	api "github.com/moasq/go-b2b-starter/api/cmd"
+	billing "github.com/moasq/go-b2b-starter/app/billing/cmd"
 	cognitive "github.com/moasq/go-b2b-starter/app/example_cognitive/cmd"
 	documents "github.com/moasq/go-b2b-starter/app/example_documents/cmd"
 	organizations "github.com/moasq/go-b2b-starter/app/organizations/cmd"
 	orgDomain "github.com/moasq/go-b2b-starter/app/organizations/domain"
-	billing "github.com/moasq/go-b2b-starter/app/billing/cmd"
 	docs "github.com/moasq/go-b2b-starter/docs/cmd"
 	"github.com/moasq/go-b2b-starter/pkg/auth"
 	authPkg "github.com/moasq/go-b2b-starter/pkg/auth/cmd"
@@ -20,10 +20,11 @@ import (
 	llm "github.com/moasq/go-b2b-starter/pkg/llm/cmd"
 	logger "github.com/moasq/go-b2b-starter/pkg/logger/cmd"
 	ocr "github.com/moasq/go-b2b-starter/pkg/ocr/cmd"
+	paywall "github.com/moasq/go-b2b-starter/pkg/paywall"
 	polar "github.com/moasq/go-b2b-starter/pkg/polar/cmd"
 	redisCmd "github.com/moasq/go-b2b-starter/pkg/redis/cmd"
+	speech "github.com/moasq/go-b2b-starter/pkg/speech/cmd"
 	stytchCmd "github.com/moasq/go-b2b-starter/pkg/stytch/cmd"
-	paywall "github.com/moasq/go-b2b-starter/pkg/paywall"
 	server "github.com/moasq/go-b2b-starter/server/cmd"
 )
 
@@ -127,6 +128,11 @@ func InitMods(container *dig.Container) {
 	// OCR service (Mistral API for document text extraction)
 	// Must be initialized before documents module (documents depends on OCR)
 	if err := ocr.Init(container); err != nil {
+		panic(err)
+	}
+
+	// Speech service (Google Cloud Speech-to-Text for audio transcription)
+	if err := speech.Init(container); err != nil {
 		panic(err)
 	}
 

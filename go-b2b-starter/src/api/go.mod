@@ -4,6 +4,7 @@ go 1.25
 
 require (
 	github.com/gin-gonic/gin v1.10.1
+	github.com/moasq/go-b2b-starter/api/accessibility v0.0.0
 	github.com/moasq/go-b2b-starter/app/billing v0.0.0
 	github.com/moasq/go-b2b-starter/app/example_cognitive v0.0.0
 	github.com/moasq/go-b2b-starter/app/example_documents v0.0.0
@@ -12,6 +13,7 @@ require (
 	github.com/moasq/go-b2b-starter/pkg/auth v0.0.0
 	github.com/moasq/go-b2b-starter/pkg/common v0.0.0
 	github.com/moasq/go-b2b-starter/pkg/logger v0.0.0
+	github.com/moasq/go-b2b-starter/pkg/speech v0.0.0
 	github.com/moasq/go-b2b-starter/server v0.0.0-00010101000000-000000000000
 	go.uber.org/dig v1.19.0
 )
@@ -113,3 +115,7 @@ replace github.com/moasq/go-b2b-starter/pkg/paywall => ../pkg/paywall
 replace github.com/moasq/go-b2b-starter/pkg/polar => ../pkg/polar
 
 replace github.com/moasq/go-b2b-starter/pkg/redis => ../pkg/redis
+
+replace github.com/moasq/go-b2b-starter/pkg/speech => ../pkg/speech
+
+replace github.com/moasq/go-b2b-starter/api/accessibility => ./accessibility

@@ -1,6 +1,7 @@
 package api
 
 import (
+	accessibilityAPI "github.com/moasq/go-b2b-starter/api/accessibility"
 	cognitiveAPI "github.com/moasq/go-b2b-starter/api/example_cognitive"
 	documentsAPI "github.com/moasq/go-b2b-starter/api/example_documents"
 	organizations "github.com/moasq/go-b2b-starter/api/organizations"
@@ -14,12 +15,14 @@ import (
 // 1. OrganizationRoutes - Handles organization, account, and member management routes (includes /auth routes)
 // 2. RbacRoutes - Handles RBAC role and permission routes
 // 3. BillingHandler - Handles billing status and subscription routes (uses app/billing module)
-// 4. DocumentsRoutes - Handles PDF document upload and management routes
-// 5. CognitiveRoutes - Handles AI/RAG chat and document search routes
+// 4. AccessibilityRoutes - Handles accessibility features like speech-to-text and intent analysis
+// 5. DocumentsRoutes - Handles PDF document upload and management routes
+// 6. CognitiveRoutes - Handles AI/RAG chat and document search routes
 type moduleRoutes struct {
 	OrganizationRoutes  *organizations.Routes
 	RbacRoutes          *rbacAPI.Routes
 	SubscriptionHandler *subscriptionsAPI.Handler
+	AccessibilityRoutes *accessibilityAPI.Routes
 	DocumentsRoutes     *documentsAPI.Routes
 	CognitiveRoutes     *cognitiveAPI.Routes
 }
@@ -49,6 +52,7 @@ func registerAPI(container *dig.Container) error {
 		organizationRoutes *organizations.Routes,
 		rbacRoutes *rbacAPI.Routes,
 		subscriptionHandler *subscriptionsAPI.Handler,
+		accessibilityRoutes *accessibilityAPI.Routes,
 		documentsRoutes *documentsAPI.Routes,
 		cognitiveRoutes *cognitiveAPI.Routes,
 	) *moduleRoutes {
@@ -56,6 +60,7 @@ func registerAPI(container *dig.Container) error {
 			OrganizationRoutes:  organizationRoutes,
 			RbacRoutes:          rbacRoutes,
 			SubscriptionHandler: subscriptionHandler,
+			AccessibilityRoutes: accessibilityRoutes,
 			DocumentsRoutes:     documentsRoutes,
 			CognitiveRoutes:     cognitiveRoutes,
 		}
@@ -72,6 +77,7 @@ func registerAPI(container *dig.Container) error {
 		srv.RegisterRoutes(modules.OrganizationRoutes.Routes, server.ApiPrefix)
 		srv.RegisterRoutes(modules.RbacRoutes.Routes, server.ApiPrefix)
 		srv.RegisterRoutes(modules.SubscriptionHandler.Routes, server.ApiPrefix)
+		srv.RegisterRoutes(modules.AccessibilityRoutes.Routes, server.ApiPrefix)
 		srv.RegisterRoutes(modules.DocumentsRoutes.Routes, server.ApiPrefix)
 		srv.RegisterRoutes(modules.CognitiveRoutes.Routes, server.ApiPrefix)
 	})
@@ -81,8 +87,9 @@ func registerAPI(container *dig.Container) error {
 // 1. Organizations API - multi-tenant organization management (includes auth/member routes)
 // 2. RBAC API - role-based access control
 // 3. Billing API - subscription and billing management (handler uses app/billing module)
-// 4. Documents API - PDF document upload and management
-// 5. Cognitive API - AI/RAG chat and document search
+// 4. Accessibility API - speech-to-text and accessibility features
+// 5. Documents API - PDF document upload and management
+// 6. Cognitive API - AI/RAG chat and document search
 func setupDependencies(container *dig.Container) error {
 	if err := organizations.NewProvider(container).RegisterDependencies(); err != nil {
 		return err
@@ -95,6 +102,11 @@ func setupDependencies(container *dig.Container) error {
 
 	// Initialize billing API (subscription and billing status)
 	if err := subscriptionsAPI.RegisterHandlers(container); err != nil {
+		return err
+	}
+
+	// Initialize accessibility API (speech-to-text and intent analysis)
+	if err := accessibilityAPI.NewProvider(container).RegisterDependencies(); err != nil {
 		return err
 	}
 

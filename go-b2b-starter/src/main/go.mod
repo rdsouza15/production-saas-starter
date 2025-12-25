@@ -19,6 +19,7 @@ require (
 	github.com/moasq/go-b2b-starter/pkg/paywall v0.0.0
 	github.com/moasq/go-b2b-starter/pkg/polar v0.0.0
 	github.com/moasq/go-b2b-starter/pkg/redis v0.0.0
+	github.com/moasq/go-b2b-starter/pkg/speech v0.0.0
 	github.com/moasq/go-b2b-starter/pkg/stytch v0.0.0
 	github.com/moasq/go-b2b-starter/server v0.0.0
 	go.uber.org/dig v1.19.0
@@ -160,3 +161,6 @@ replace github.com/moasq/go-b2b-starter/pkg/stytch => ../pkg/stytch
 replace github.com/moasq/go-b2b-starter/pkg/redis => ../pkg/redis
 
 replace github.com/moasq/go-b2b-starter/pkg/polar => ../pkg/polar
+
+replace github.com/moasq/go-b2b-starter/pkg/speech => ../pkg/speech
+
