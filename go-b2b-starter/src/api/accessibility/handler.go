@@ -1,31 +1,45 @@
 package accessibility
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
+	cognitiveservices "github.com/moasq/go-b2b-starter/app/example_cognitive/app/services"
+	cognitivedomain "github.com/moasq/go-b2b-starter/app/example_cognitive/domain"
 	"github.com/moasq/go-b2b-starter/pkg/api/response"
 	"github.com/moasq/go-b2b-starter/pkg/auth"
+	llmdomain "github.com/moasq/go-b2b-starter/pkg/llm/domain"
 	"github.com/moasq/go-b2b-starter/pkg/logger"
 	speechdomain "github.com/moasq/go-b2b-starter/pkg/speech/domain"
 )
 
 // Handler provides accessibility features including speech-to-text and intent recognition.
 type Handler struct {
-	speechService speechdomain.SpeechService
-	logger        logger.Logger
+	speechService    speechdomain.SpeechService
+	ragService       cognitiveservices.RAGService
+	embeddingService cognitiveservices.EmbeddingService
+	llmService       llmdomain.LLMService
+	logger           logger.Logger
 }
 
 // NewHandler creates a new accessibility handler.
 func NewHandler(
 	speechService speechdomain.SpeechService,
+	ragService cognitiveservices.RAGService,
+	embeddingService cognitiveservices.EmbeddingService,
+	llmService llmdomain.LLMService,
 	log logger.Logger,
 ) *Handler {
 	return &Handler{
-		speechService: speechService,
-		logger:        log,
+		speechService:    speechService,
+		ragService:       ragService,
+		embeddingService: embeddingService,
+		llmService:       llmService,
+		logger:           log,
 	}
 }
 
@@ -87,21 +101,95 @@ func (h *Handler) TranscribeSpeech(c *gin.Context) {
 		"text_length": len(transcript),
 	})
 
-	// Step 2: Generate intent suggestions (simplified version for now)
-	// In production, this would call LLM + RAG
-	intents := h.generateIntentSuggestions(transcript)
+	// Step 2: Analyze intent with LLM (and optionally RAG if user is authenticated)
+	// Try to get request context for RAG, but continue without it if not available
+	var ragContext string
+	reqCtx := auth.GetRequestContext(c)
+
+	h.logger.Info("RAG context check", map[string]any{
+		"reqCtx_nil": reqCtx == nil,
+		"user_id": func() string {
+			if reqCtx != nil && reqCtx.Identity != nil {
+				return reqCtx.Identity.UserID
+			} else {
+				return "nil"
+			}
+		}(),
+		"org_id": func() string {
+			if reqCtx != nil {
+				return fmt.Sprintf("%d", reqCtx.OrganizationID)
+			} else {
+				return "nil"
+			}
+		}(),
+	})
+
+	if reqCtx != nil {
+		// User is authenticated, try to use RAG for enhanced intent analysis
+		h.logger.Info("attempting RAG search", map[string]any{
+			"user_id":    reqCtx.Identity.UserID,
+			"account_id": reqCtx.AccountID,
+			"org_id":     reqCtx.OrganizationID,
+			"transcript": transcript,
+		})
+
+		similarDocs, err := h.embeddingService.SearchSimilarDocuments(
+			ctx,
+			reqCtx.OrganizationID,
+			transcript,
+			3, // maxDocs
+		)
+		if err != nil {
+			h.logger.Error("failed to search documents for RAG context", map[string]any{
+				"error":  err.Error(),
+				"org_id": reqCtx.OrganizationID,
+			})
+		} else if len(similarDocs) > 0 {
+			ragContext = buildContextFromSimilarDocuments(similarDocs)
+			h.logger.Info("retrieved documents for transcription context", map[string]any{
+				"document_count": len(similarDocs),
+			})
+		} else {
+			h.logger.Info("RAG search returned no documents", map[string]any{
+				"org_id": reqCtx.OrganizationID,
+			})
+		}
+	} else {
+		h.logger.Info("no authenticated user context - skipping RAG search", nil)
+	}
+
+	// Use LLM to analyze intent with context
+	intentAnalysis, err := h.analyzeIntentWithLLM(ctx, transcript, ragContext)
+	if err != nil {
+		h.logger.Error("failed to analyze intent during transcription", map[string]any{
+			"error": err.Error(),
+		})
+		// Fall back to keyword-based suggestions
+		intents := h.generateIntentSuggestions(transcript)
+		response.Success(c, http.StatusOK, gin.H{
+			"transcript":  transcript,
+			"confidence":  confidence,
+			"language":    req.Language,
+			"intents":     intents,
+			"duration_ms": 0,
+		})
+		return
+	}
 
 	response.Success(c, http.StatusOK, gin.H{
-		"transcript":  transcript,
-		"confidence":  confidence,
-		"language":    req.Language,
-		"intents":     intents,
-		"duration_ms": 0, // Could calculate from audio if available
+		"transcript":             transcript,
+		"confidence":             confidence,
+		"language":               req.Language,
+		"intents":                intentAnalysis.SuggestedIntents,
+		"primary_intent":         intentAnalysis.PrimaryIntent,
+		"rag_context":            intentAnalysis.RAGContext,
+		"requires_clarification": intentAnalysis.RequiresClarification,
+		"clarifying_questions":   intentAnalysis.ClarifyingQuestions,
+		"duration_ms":            0, // Could calculate from audio if available
 	})
 }
 
 // generateIntentSuggestions creates intent suggestions from transcript.
-// In production, this would use LLM + RAG for more accurate results.
 func (h *Handler) generateIntentSuggestions(transcript string) []speechdomain.IntentSuggestion {
 	// Simple keyword-based suggestions (replace with LLM in production)
 	lowerTranscript := strings.ToLower(transcript)
@@ -146,7 +234,6 @@ func (h *Handler) generateIntentSuggestions(transcript string) []speechdomain.In
 }
 
 // AnalyzeIntentWithRAG analyzes user intent using RAG context.
-// This endpoint would be called after transcription to get refined intent analysis.
 // @Summary Analyze intent with RAG context
 // @Description Provides intent analysis using RAG-retrieved documents for context.
 // @Tags accessibility
@@ -170,27 +257,133 @@ func (h *Handler) AnalyzeIntentWithRAG(c *gin.Context) {
 		return
 	}
 
-	// In production, this would:
-	// 1. Embed the transcript
-	// 2. Search RAG documents for context
-	// 3. Call LLM with transcript + context to get refined intent
-	// 4. Return structured intent response
+	ctx := c.Request.Context()
 
-	// For now, return a placeholder response
-	resp := speechdomain.IntentResponse{
-		PrimaryIntent: &speechdomain.IntentSuggestion{
-			Intent:      "placeholder",
-			Confidence:  0.5,
-			Description: "RAG-based intent analysis not yet implemented",
-		},
-		RequiresClarification: true,
-		ClarifyingQuestions: []string{
-			"Could you rephrase that?",
-			"What would you like to do?",
-		},
+	// Log the request
+	h.logger.Info("analyzing intent with RAG", map[string]any{
+		"org_id":        reqCtx.OrganizationID,
+		"transcript":    req.Transcript,
+		"use_rag":       req.UseRAG,
+		"max_documents": req.MaxDocuments,
+	})
+
+	// Default max documents if not specified
+	maxDocs := int32(req.MaxDocuments)
+	if maxDocs == 0 {
+		maxDocs = 3
 	}
 
-	response.Success(c, http.StatusOK, resp)
+	// Build RAG context
+	ragContext := ""
+	if req.UseRAG {
+		// Search for similar documents using embedding service
+		similarDocs, err := h.embeddingService.SearchSimilarDocuments(
+			ctx,
+			reqCtx.OrganizationID,
+			req.Transcript,
+			maxDocs,
+		)
+		if err != nil {
+			h.logger.Error("failed to search documents", map[string]any{
+				"error":  err.Error(),
+				"org_id": reqCtx.OrganizationID,
+			})
+			// Continue without RAG context on search error
+		} else if len(similarDocs) > 0 {
+			// Build context from retrieved documents
+			ragContext = buildContextFromSimilarDocuments(similarDocs)
+			h.logger.Info("retrieved documents for context", map[string]any{
+				"document_count": len(similarDocs),
+			})
+		}
+	}
+
+	// Use LLM to analyze intent with context
+	intentAnalysis, err := h.analyzeIntentWithLLM(ctx, req.Transcript, ragContext)
+	if err != nil {
+		h.logger.Error("failed to analyze intent with LLM", map[string]any{
+			"error": err.Error(),
+		})
+		// Fall back to keyword-based analysis
+		intents := h.generateIntentSuggestions(req.Transcript)
+		resp := speechdomain.IntentResponse{
+			PrimaryIntent:         &intents[0],
+			SuggestedIntents:      intents,
+			RequiresClarification: len(intents) > 1,
+			ClarifyingQuestions:   []string{},
+		}
+		response.Success(c, http.StatusOK, resp)
+		return
+	}
+
+	response.Success(c, http.StatusOK, intentAnalysis)
+}
+
+// analyzeIntentWithLLM uses the LLM to analyze intent from transcript with RAG context
+func (h *Handler) analyzeIntentWithLLM(ctx context.Context, transcript, ragContext string) (*speechdomain.IntentResponse, error) {
+	// Build prompt with transcript and optional RAG context
+	prompt := "You are an accessibility assistant helping users with speech impairments communicate effectively.\n"
+	prompt += "Analyze the user's spoken message and determine their primary intent.\n"
+	prompt += "Be concise and focus on the main action the user wants to take.\n\n"
+	prompt += "User's message: " + transcript
+
+	if ragContext != "" {
+		prompt += "\n\nRelevant context from documents:\n" + ragContext
+	}
+
+	// Call LLM for intent analysis
+	llmResponse, err := h.llmService.Complete(ctx, llmdomain.CompletionRequest{
+		Prompt: prompt,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to call LLM: %w", err)
+	}
+
+	// Generate keyword-based suggestions as fallback
+	keywordSuggestions := h.generateIntentSuggestions(transcript)
+
+	// Parse LLM response into IntentResponse
+	intentResp := &speechdomain.IntentResponse{
+		PrimaryIntent: &speechdomain.IntentSuggestion{
+			Intent:      "user_request",
+			Confidence:  0.85,
+			Description: llmResponse.Text,
+		},
+		SuggestedIntents:      keywordSuggestions,
+		RequiresClarification: false,
+		ClarifyingQuestions:   []string{},
+		RAGContext:            ragContext,
+	}
+
+	return intentResp, nil
+}
+
+// buildContextFromSimilarDocuments creates a text context from retrieved documents
+func buildContextFromSimilarDocuments(documents []*cognitivedomain.SimilarDocument) string {
+	if len(documents) == 0 {
+		return ""
+	}
+
+	context := "Related documents:\n"
+	for i, doc := range documents {
+		if i >= 3 { // Limit to top 3 documents
+			break
+		}
+		context += fmt.Sprintf("\n[Document %d] (Relevance: %.0f%%)\n%s\n",
+			i+1,
+			doc.SimilarityScore*100,
+			truncateText(doc.ContentPreview, 500),
+		)
+	}
+	return context
+}
+
+// truncateText truncates text to a maximum length
+func truncateText(text string, maxLen int) string {
+	if len(text) <= maxLen {
+		return text
+	}
+	return text[:maxLen] + "..."
 }
 
 // HealthCheck returns the health status of speech service.

@@ -3,8 +3,10 @@ package accessibility
 import (
 	"go.uber.org/dig"
 
+	cognitiveservices "github.com/moasq/go-b2b-starter/app/example_cognitive/app/services"
+	"github.com/moasq/go-b2b-starter/pkg/llm/domain"
 	"github.com/moasq/go-b2b-starter/pkg/logger"
-	"github.com/moasq/go-b2b-starter/pkg/speech/domain"
+	speechdomain "github.com/moasq/go-b2b-starter/pkg/speech/domain"
 )
 
 // Provider is the dependency injection provider for accessibility module.
@@ -19,12 +21,15 @@ func NewProvider(container *dig.Container) *Provider {
 
 // RegisterDependencies registers all accessibility module dependencies.
 func (p *Provider) RegisterDependencies() error {
-	// Register accessibility handler
+	// Register accessibility handler with all required dependencies
 	if err := p.container.Provide(func(
-		speechService domain.SpeechService,
+		speechService speechdomain.SpeechService,
+		ragService cognitiveservices.RAGService,
+		embeddingService cognitiveservices.EmbeddingService,
+		llmService domain.LLMService,
 		log logger.Logger,
 	) *Handler {
-		return NewHandler(speechService, log)
+		return NewHandler(speechService, ragService, embeddingService, llmService, log)
 	}); err != nil {
 		return err
 	}

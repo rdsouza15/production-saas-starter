@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
+import { SESSION_JWT_COOKIE_NAME } from '@/lib/auth/constants';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8081/api';
 
@@ -11,11 +13,36 @@ export async function POST(request: NextRequest) {
     const url = `${API_BASE_URL}/accessibility/transcribe`;
     console.log('[Transcribe] Proxying to:', url);
 
+    // Get JWT token from cookies using Next.js cookies() function (server-side)
+    const cookieStore = await cookies();
+    
+    // Debug: Log all available cookies
+    const allCookies = cookieStore.getAll();
+    console.log('[Transcribe] All available cookies:', allCookies.map(c => c.name).join(', '));
+    
+    const jwtToken = cookieStore.get(SESSION_JWT_COOKIE_NAME)?.value;
+    
+    console.log('[Transcribe] SESSION_JWT_COOKIE_NAME:', SESSION_JWT_COOKIE_NAME);
+    console.log('[Transcribe] JWT token extracted:', jwtToken ? 'Found' : 'Not found');
+    if (jwtToken) {
+      console.log('[Transcribe] JWT token preview:', jwtToken.substring(0, 20) + '...');
+    }
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+
+    // Forward JWT token if available (enables RAG for authenticated users)
+    if (jwtToken) {
+      headers['Authorization'] = `Bearer ${jwtToken}`;
+      console.log('[Transcribe] Forwarding JWT token to backend');
+    } else {
+      console.log('[Transcribe] No JWT token found - request will be unauthenticated');
+    }
+
     const response = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: JSON.stringify(body),
     });
 

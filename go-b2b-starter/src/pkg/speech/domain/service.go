@@ -26,8 +26,9 @@ type TranscriptionResponse struct {
 
 // IntentRequest represents a request to identify user intent from transcript.
 type IntentRequest struct {
-	Transcript string   `json:"transcript" binding:"required"`
-	RAGContext []string `json:"rag_context,omitempty"` // optional document context
+	Transcript   string `json:"transcript" binding:"required"`
+	UseRAG       bool   `json:"use_rag,omitempty"`       // whether to use RAG for context
+	MaxDocuments int    `json:"max_documents,omitempty"` // max docs to retrieve (default: 3)
 }
 
 // IntentSuggestion represents a possible interpretation of user intent.
@@ -42,7 +43,8 @@ type IntentSuggestion struct {
 // IntentResponse represents the result of intent analysis.
 type IntentResponse struct {
 	PrimaryIntent         *IntentSuggestion  `json:"primary_intent"`
-	Alternatives          []IntentSuggestion `json:"alternatives,omitempty"`
+	SuggestedIntents      []IntentSuggestion `json:"suggested_intents,omitempty"`
 	ClarifyingQuestions   []string           `json:"clarifying_questions,omitempty"`
 	RequiresClarification bool               `json:"requires_clarification"`
+	RAGContext            string             `json:"rag_context,omitempty"` // context used for analysis
 }

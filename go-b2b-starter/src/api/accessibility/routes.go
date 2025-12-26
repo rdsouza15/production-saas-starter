@@ -25,7 +25,7 @@ func (r *Routes) RegisterRoutes(router *gin.RouterGroup, resolver serverDomain.M
 	// Health check - no auth required
 	accessibilityGroup.GET("/health", r.handler.HealthCheck)
 
-	// Public transcribe endpoint (for testing - remove auth check in production)
+	// Public transcribe endpoint (transcription works for everyone, RAG only for authenticated users)
 	accessibilityGroup.POST("/transcribe", r.handler.TranscribeSpeech)
 
 	// Protected routes - require authentication and organization context

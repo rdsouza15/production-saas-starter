@@ -11,11 +11,14 @@ export function SpeechRecorder() {
   const [intents, setIntents] = useState<any[]>([]);
   const [error, setError] = useState('');
   const [browserSupported, setBrowserSupported] = useState(true);
+  const [useRAG, setUseRAG] = useState(true);
+  const [ragContext, setRagContext] = useState('');
+  const [primaryIntent, setPrimaryIntent] = useState('');
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
 
-  // Check browser support on mount
+  // Check browser support on mount - but don't cause hydration mismatch
   useEffect(() => {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setBrowserSupported(false);
@@ -93,12 +96,60 @@ export function SpeechRecorder() {
     }
   };
 
+  // Analyze intent with RAG
+  const analyzeIntentWithRAG = async (transcribedText: string) => {
+    try {
+      const response = await fetch('/api/accessibility/analyze-intent', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include', // Include cookies in the request
+        body: JSON.stringify({
+          transcript: transcribedText,
+          use_rag: useRAG,
+          max_documents: 3,
+        }),
+      });
+
+      console.log('[Frontend] Intent analysis response status:', response.status);
+
+      const text = await response.text();
+      console.log('[Frontend] Intent analysis response:', text.substring(0, 500));
+
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (parseError) {
+        console.error('[Frontend] Failed to parse intent analysis JSON:', parseError);
+        return;
+      }
+
+      if (!response.ok) {
+        console.error('[Frontend] Intent analysis failed:', data.message);
+        return;
+      }
+
+      // Update state with intent analysis results
+      if (data.data) {
+        setPrimaryIntent(data.data.primary_intent || '');
+        setIntents(data.data.suggested_intents || []);
+        setRagContext(data.data.rag_context || '');
+      }
+    } catch (err: any) {
+      console.error('[Frontend] Intent analysis error:', err);
+      // Don't show error to user - this is an enhancement, transcription already succeeded
+    }
+  };
+
   // Send audio to transcription API
   const transcribeAudio = async (audioBlob: Blob) => {
     try {
       setIsTranscribing(true);
       setTranscript('');
       setIntents([]);
+      setPrimaryIntent('');
+      setRagContext('');
 
       // Convert blob to base64
       const reader = new FileReader();
@@ -112,6 +163,7 @@ export function SpeechRecorder() {
             headers: {
               'Content-Type': 'application/json',
             },
+            credentials: 'include', // Include cookies in the request
             body: JSON.stringify({
               audio_base64: base64Audio,
               audio_mime_type: 'audio/webm',
@@ -148,8 +200,14 @@ export function SpeechRecorder() {
             return;
           }
 
-          setTranscript(data.data?.transcript || '');
+          const transcribedText = data.data?.transcript || '';
+          setTranscript(transcribedText);
           setIntents(data.data?.intents || []);
+
+          // Analyze intent with RAG if we have a transcript
+          if (transcribedText && useRAG) {
+            await analyzeIntentWithRAG(transcribedText);
+          }
         } catch (fetchError: any) {
           console.error('[Frontend] Fetch error:', fetchError);
           setError(`Network error: ${fetchError.message}`);
@@ -166,20 +224,25 @@ export function SpeechRecorder() {
     }
   };
 
+  // Prevent hydration mismatch by ensuring consistent render
+  // All conditional sections must render on both server and client initially,
+  // with visibility controlled by CSS or actual DOM presence
   return (
     <div className="w-full max-w-2xl mx-auto p-6 bg-white rounded-lg shadow-lg">
       <h2 className="text-2xl font-bold mb-6">Speech to Text</h2>
 
-      {/* Browser Support Check */}
-      {!browserSupported && (
-        <div className="mb-6 p-4 bg-yellow-50 border border-yellow-200 rounded text-yellow-900">
-          <p className="font-semibold mb-2">⚠️ Browser Not Supported</p>
-          <p>
-            Your browser does not support microphone access. Please use Chrome, Firefox,
-            Safari, or Edge.
-          </p>
-        </div>
-      )}
+      {/* Browser Support Check - Always in DOM but hidden if supported */}
+      <div
+        className={`mb-6 p-4 bg-yellow-50 border border-yellow-200 rounded text-yellow-900 ${
+          browserSupported ? 'hidden' : ''
+        }`}
+      >
+        <p className="font-semibold mb-2">⚠️ Browser Not Supported</p>
+        <p>
+          Your browser does not support microphone access. Please use Chrome, Firefox,
+          Safari, or Edge.
+        </p>
+      </div>
 
       {/* Recording Controls */}
       <div className="flex gap-3 mb-6">
@@ -208,6 +271,24 @@ export function SpeechRecorder() {
             <span>Transcribing...</span>
           </div>
         )}
+      </div>
+
+      {/* RAG Options */}
+      <div className="mb-6 p-4 bg-gray-50 rounded border border-gray-200">
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={useRAG}
+            onChange={(e) => setUseRAG(e.target.checked)}
+            className="w-4 h-4 rounded"
+          />
+          <span className="text-sm font-medium text-gray-700">
+            Use Knowledge Base (RAG) for better understanding
+          </span>
+        </label>
+        <p className="text-xs text-gray-600 mt-2">
+          When enabled, your message will be matched against relevant documents to provide better intent analysis.
+        </p>
       </div>
 
       {/* Error Display */}
@@ -250,7 +331,17 @@ export function SpeechRecorder() {
         </div>
       )}
 
-      {/* Intents Display */}
+      {/* Primary Intent */}
+      {primaryIntent && (
+        <div className="mb-6">
+          <h3 className="text-lg font-semibold mb-2">Primary Intent (with RAG Context)</h3>
+          <div className="p-4 bg-green-50 rounded border border-green-200">
+            <p className="text-green-900 font-medium">{primaryIntent}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Suggested Intents Display */}
       {intents.length > 0 && (
         <div className="mb-6">
           <h3 className="text-lg font-semibold mb-2">Suggested Intents</h3>
@@ -272,18 +363,30 @@ export function SpeechRecorder() {
         </div>
       )}
 
-      {/* Instructions */}
-      {!transcript && (
-        <div className="p-4 bg-blue-50 border border-blue-200 rounded text-sm text-blue-900">
-          <p className="font-semibold mb-2">How to use:</p>
-          <ol className="list-decimal list-inside space-y-1">
-            <li>Click "Start Recording" to begin</li>
-            <li>Speak clearly into your microphone</li>
-            <li>Click "Stop Recording" when done</li>
-            <li>Your speech will be transcribed and analyzed for intent</li>
-          </ol>
+      {/* RAG Context Display */}
+      {ragContext && (
+        <div className="mb-6">
+          <h3 className="text-lg font-semibold mb-2">Knowledge Base Context Used</h3>
+          <div className="p-4 bg-purple-50 rounded border border-purple-200">
+            <p className="text-purple-900 text-sm whitespace-pre-wrap">{ragContext}</p>
+          </div>
         </div>
       )}
+
+      {/* Instructions - Always in DOM, hidden when transcript exists */}
+      <div
+        className={`p-4 bg-blue-50 border border-blue-200 rounded text-sm text-blue-900 ${
+          transcript ? 'hidden' : ''
+        }`}
+      >
+        <p className="font-semibold mb-2">How to use:</p>
+        <ol className="list-decimal list-inside space-y-1">
+          <li>Click "Start Recording" to begin</li>
+          <li>Speak clearly into your microphone</li>
+          <li>Click "Stop Recording" when done</li>
+          <li>Your speech will be transcribed and analyzed for intent</li>
+        </ol>
+      </div>
     </div>
   );
 }
